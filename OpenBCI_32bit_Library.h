@@ -246,6 +246,7 @@ public:
   byte meanBoardDataRaw[OPENBCI_NUMBER_BYTES_PER_ADS_SAMPLE];
   byte meanDaisyDataRaw[OPENBCI_NUMBER_BYTES_PER_ADS_SAMPLE];
   byte sampleCounter;
+  byte serialPacketId;
   byte sampleCounterBLE;
 
   int ringBufBLEHead;
