@@ -21,7 +21,7 @@ Sd2Card card(&board.spi,SD_SS);// SPI needs to be init'd before here
 SdVolume volume;
 SdFile root;
 uint8_t* pCache;      // array that points to the block buffer on SD card
-uint32_t MICROS_PER_BLOCK = 2000; // block write longer than this will get flaged
+uint32_t MICROS_PER_BLOCK = 1000; // block write longer than this will get flaged
 uint32_t bgnBlock, endBlock; // file extent bookends
 int byteCounter = 0;    // used to hold position in cache
 //int blockCounter;       // count up to BLOCK_COUNT with this
@@ -192,6 +192,20 @@ boolean setupSDcard(char limit){
   }
 
  
+  uint32_t sps = (uint32_t)atoi(board.getSampleRate());
+  if (sps > 250) {
+    uint64_t scaledBlocks = ((uint64_t)BLOCK_COUNT * sps) / 250ULL;
+    // Reject if allocation exceeds FAT32 max single-file size (~4 GiB)
+    if (scaledBlocks > 8388607ULL) {
+      if (!board.streaming) {
+        Serial0.println("SD allocation exceeds 4GB FAT32 limit");
+        board.sendEOT();
+      }
+      return fileIsOpen;
+    }
+    BLOCK_COUNT = (uint32_t)scaledBlocks;
+  }
+
   incrementFileCounter();
   openvol = root.openRoot(volume);
   openfile.remove(root, currentFileName); // if the file is over-writing, let it!

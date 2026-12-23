@@ -347,17 +347,6 @@ boolean OpenBCI_32bit_Library::processChar(char character)
         wifi.sendStringLast("Stream started");
         iSerial0.tx = false;
       }
-      // Reads if the command is not from the SPI port and we are not in debug mode
-      if (!commandFromSPI && !iSerial1.tx)
-      {
-        // If the sample rate is higher than 250, we need to drop down to 250Hz
-        //  to not break the RFduino system that can't handle above 250SPS.
-        if (curSampleRate != SAMPLE_RATE_250)
-        {
-          streamSafeSetSampleRate(SAMPLE_RATE_250);
-          delay(50);
-        }
-      }
       streamStart(); // turn on the fire hose
       break;
     case OPENBCI_STREAM_STOP: // stop streaming data
@@ -1357,6 +1346,7 @@ void OpenBCI_32bit_Library::initializeVariables(void)
   numberOfIncomingSettingsProcessedChannel = 0;
   numberOfIncomingSettingsProcessedLeadOff = 0;
   sampleCounter = 0;
+  serialPacketId = 0;
   sampleCounterBLE = 0;
   timeOfLastRead = 0;
   timeOfMultiByteMsgStart = 0;
@@ -1489,7 +1479,12 @@ void OpenBCI_32bit_Library::sendChannelData(PACKET_TYPE packetType)
     }
     else
     {
-      if (iSerial0.tx || iSerial1.tx)
+      uint8_t step = (curSampleRate == SAMPLE_RATE_250) ? 1 :
+                     (curSampleRate == SAMPLE_RATE_500) ? 2 :
+                     (curSampleRate == SAMPLE_RATE_1000) ? 4 :
+                     (curSampleRate == SAMPLE_RATE_2000) ? 8 : 0;
+
+      if ((iSerial0.tx || iSerial1.tx) && step > 0 && (sampleCounter % step == 0))
         sendChannelDataSerial(packetType);
     }
   }
@@ -1591,7 +1586,7 @@ void OpenBCI_32bit_Library::sendChannelDataSerial(PACKET_TYPE packetType)
 {
 
   writeSerial(OPENBCI_BOP);   // 1 byte - 0x41
-  writeSerial(sampleCounter); // 1 byte
+  writeSerial(serialPacketId++); // 1 byte
   ADS_writeChannelData();     // 24 bytes
 
   switch (packetType)
@@ -3257,6 +3252,7 @@ void OpenBCI_32bit_Library::changeInputType(byte inputCode)
 void OpenBCI_32bit_Library::startADS(void) // NEEDS ADS ADDRESS, OR BOTH?
 {
   sampleCounter = 0;
+  serialPacketId = 0;
   sampleCounterBLE = 0;
   firstDataPacket = true;
   RDATAC(BOTH_ADS); // enter Read Data Continuous mode
